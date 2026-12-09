@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"os"
 	"restpad/restpad-service/routes"
 	"time"
 
@@ -68,5 +69,12 @@ func main() {
 
 	// router.GET("/albums", getAlbums)
 
-	router.Run("localhost:8080")
+	// Render sets PORT. Listen on all interfaces so it can reach the service.
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	if err := router.Run("0.0.0.0:" + port); err != nil {
+		log.Fatal("Error starting the server: ", err)
+	}
 }

@@ -1,20 +1,10 @@
 package configs
 
-import (
-	"log"
-	"os"
-
-	"github.com/joho/godotenv"
-)
+import "os"
 
 func goDotEnvVariable(key string) string {
 
-	// load .env file
-	err := godotenv.Load(".env")
-
-	if err != nil {
-		log.Fatalf("Error loading .env file")
-	}
-
+	// main.go loads .env when there is one. On Render the variables are
+	// already set in the environment.
 	return os.Getenv(key)
 }

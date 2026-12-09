@@ -14,6 +14,10 @@ import (
 func VerifySupabaseJWT() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		allowedHosts := []string{"localhost:8080", "example.com", "api.example.com"}
+		// Render sets this to the service's onrender.com hostname.
+		if renderHost := os.Getenv("RENDER_EXTERNAL_HOSTNAME"); renderHost != "" {
+			allowedHosts = append(allowedHosts, renderHost)
+		}
 		clientURL := c.Request.Host
 
 		isValid := false

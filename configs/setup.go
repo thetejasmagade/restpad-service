@@ -27,12 +27,12 @@ type Config struct {
 func loadConfig() Config {
 	// assuming goDotEnvVariable returns the raw value from .env
 	return Config{
-		Host:     strings.TrimSpace(goDotEnvVariable("HOST")),
-		Port:     strings.TrimSpace(goDotEnvVariable("PORT")),
-		User:     strings.TrimSpace(goDotEnvVariable("USER")),
-		Password: strings.TrimSpace(goDotEnvVariable("PASSWORD")),
-		DBName:   strings.TrimSpace(goDotEnvVariable("DBNAME")),
-		SSLMode:  strings.TrimSpace(goDotEnvVariable("SSLMODE")),
+		Host:     strings.TrimSpace(goDotEnvVariable("DB_HOST")),
+		Port:     strings.TrimSpace(goDotEnvVariable("DB_PORT")),
+		User:     strings.TrimSpace(goDotEnvVariable("DB_USER")),
+		Password: strings.TrimSpace(goDotEnvVariable("DB_PASSWORD")),
+		DBName:   strings.TrimSpace(goDotEnvVariable("DB_NAME")),
+		SSLMode:  strings.TrimSpace(goDotEnvVariable("DB_SSLMODE")),
 	}
 }
 
