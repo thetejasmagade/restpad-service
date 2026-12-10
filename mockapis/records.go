@@ -85,6 +85,22 @@ func readFields(columns []Column, fields Fields) (values, error) {
 	return result, nil
 }
 
+// dropOwnID removes an "id" that equals the one in the URL, so that callers can
+// send back a record as they received it.
+func dropOwnID(id string, fields Fields) error {
+	sent, ok := fields["id"]
+	if !ok {
+		return nil
+	}
+	inURL, urlErr := strconv.ParseInt(id, 10, 64)
+	inBody, bodyErr := strconv.ParseInt(string(sent), 10, 64)
+	if urlErr != nil || bodyErr != nil || inBody != inURL {
+		return utils.BadRequest(`"id" can't be changed. Leave it out or send the record's own id.`)
+	}
+	delete(fields, "id")
+	return nil
+}
+
 // readWholeRecord is readFields with null for each column that wasn't sent.
 func readWholeRecord(columns []Column, fields Fields) (values, error) {
 	result, err := readFields(columns, fields)
@@ -276,6 +292,9 @@ func (api *MockAPI) CreateRecord(fields Fields) (*Record, error) {
 
 // ReplaceRecord sets every column, to null where the caller sent nothing.
 func (api *MockAPI) ReplaceRecord(id string, fields Fields) (*Record, error) {
+	if err := dropOwnID(id, fields); err != nil {
+		return nil, err
+	}
 	data, err := readWholeRecord(api.Columns, fields)
 	if err != nil {
 		return nil, err
@@ -287,6 +306,9 @@ func (api *MockAPI) ReplaceRecord(id string, fields Fields) (*Record, error) {
 
 // UpdateRecord sets only the columns the caller sent.
 func (api *MockAPI) UpdateRecord(id string, fields Fields) (*Record, error) {
+	if err := dropOwnID(id, fields); err != nil {
+		return nil, err
+	}
 	data, err := readFields(api.Columns, fields)
 	if err != nil {
 		return nil, err

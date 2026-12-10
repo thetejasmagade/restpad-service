@@ -2,9 +2,11 @@ package main
 
 import (
 	"log"
+	"net/http"
 	"os"
 	"restpad/restpad-service/middlewares"
 	"restpad/restpad-service/routes"
+	"restpad/restpad-service/utils"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -38,6 +40,13 @@ func main() {
 
 	// Registering routes for admin
 	routes.AdminRouter(router)
+
+	router.NoRoute(func(c *gin.Context) {
+		utils.Fail(c, &utils.RequestError{
+			Status:  http.StatusNotFound,
+			Message: "There is nothing at this address for this method.",
+		})
+	})
 
 	// err := configs.OpenDatabase()
 	// if err != nil {

@@ -36,27 +36,18 @@ func NewUserRequestHandler() gin.HandlerFunc {
 			return
 		}
 
-		// Execute the Query
-		res, err := db.Exec("INSERT INTO users (user_id, email, full_name) VALUES ($1, $2, $3)",
+		// The web app asks again until it has noted that this worked, so someone
+		// already registered gets the same answer and keeps their row.
+		_, err = db.Exec("INSERT INTO users (user_id, email, full_name) VALUES ($1, $2, $3) ON CONFLICT (user_id) DO NOTHING",
 			c.GetString(middlewares.UserIDKey), c.GetString(middlewares.UserEmailKey), body.FullName)
 		if err != nil {
 			utils.Fail(c, err)
 			return
 		}
 
-		// get RowsAffected
-		rowsAffectedCnt, err := res.RowsAffected()
-		if err != nil {
-			utils.Fail(c, err)
-			return
-		}
-
-		// return response or error if any
-		// message := fmt.Sprintf("%d rows affected", rowsAffectedCnt)
 		c.JSON(http.StatusCreated, gin.H{
-			"status":        http.StatusCreated,
-			"message":       "Record Inserted Successfully.",
-			"rows_affected": rowsAffectedCnt,
+			"status":  http.StatusCreated,
+			"message": "Record Inserted Successfully.",
 		})
 	}
 }

@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"net/http"
+	"net/url"
 
 	"restpad/restpad-service/middlewares"
 	"restpad/restpad-service/mockapis"
@@ -12,7 +13,14 @@ import (
 
 func ListRecordsHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		records, err := middlewares.CalledMockAPI(c).ListRecords(c.Request.URL.Query())
+		// URL.Query would drop what it can't read, and a dropped filter matches
+		// every record.
+		query, err := url.ParseQuery(c.Request.URL.RawQuery)
+		if err != nil {
+			utils.Fail(c, utils.BadRequest("The query string isn't valid. Percent-encode special characters, such as %%25 for %%."))
+			return
+		}
+		records, err := middlewares.CalledMockAPI(c).ListRecords(query)
 		utils.Answer(c, http.StatusOK, records, err)
 	}
 }
