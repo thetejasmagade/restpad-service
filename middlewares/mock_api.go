@@ -12,7 +12,8 @@ import (
 
 const (
 	apiKeyHeader = "x-api-key"
-	mockAPIKey   = "mock_api"
+	// Where VerifyCaller leaves the Mock API for handlers.
+	foundMockAPI = "mock_api"
 )
 
 // VerifyCaller finds the Mock API in the URL and checks that the caller has its
@@ -40,12 +41,12 @@ func VerifyCaller() gin.HandlerFunc {
 			refuse(c, http.StatusForbidden, "This Mock API doesn't accept requests from this domain. Its owner can add it to the Allowed Domains.")
 			return
 		}
-		c.Set(mockAPIKey, api)
+		c.Set(foundMockAPI, api)
 		c.Next()
 	}
 }
 
 // CalledMockAPI returns the Mock API that VerifyCaller found.
 func CalledMockAPI(c *gin.Context) *mockapis.MockAPI {
-	return c.MustGet(mockAPIKey).(*mockapis.MockAPI)
+	return c.MustGet(foundMockAPI).(*mockapis.MockAPI)
 }

@@ -2,9 +2,11 @@
 package mockapis
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,9 +22,18 @@ const (
 
 var (
 	errNotFound       = &utils.RequestError{Status: http.StatusNotFound, Message: "Mock API not found."}
-	errTooMany        = &utils.RequestError{Status: http.StatusConflict, Message: "You already have 5 Mock APIs, which is the limit. Delete one to make room."}
-	errTooManyRecords = &utils.RequestError{Status: http.StatusConflict, Message: "A Mock API can hold at most 1,000 records."}
+	errTooMany        = &utils.RequestError{Status: http.StatusConflict, Message: fmt.Sprintf("You already have %d Mock APIs, which is the limit. Delete one to make room.", maxPerOwner)}
+	errTooManyRecords = &utils.RequestError{Status: http.StatusConflict, Message: fmt.Sprintf("A Mock API can hold at most %s records.", withCommas(maxRecords))}
 )
+
+// withCommas writes 1000 as "1,000".
+func withCommas(number int) string {
+	text := strconv.Itoa(number)
+	for i := len(text) - 3; i > 0; i -= 3 {
+		text = text[:i] + "," + text[i:]
+	}
+	return text
+}
 
 type Column struct {
 	Title string `json:"title"`

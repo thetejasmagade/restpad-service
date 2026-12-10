@@ -94,22 +94,3 @@ func OpenConnection() (*sql.DB, error) {
 	DB = db
 	return DB, nil
 }
-
-// CloseConnection closes the database connection.
-func CloseConnection() error {
-	connMutex.Lock()
-	defer connMutex.Unlock()
-
-	if DB == nil {
-		return nil
-	}
-
-	err := DB.Close()
-	if err != nil {
-		log.Println("Error closing database connection:", err)
-		return err
-	}
-
-	DB = nil
-	return nil
-}
