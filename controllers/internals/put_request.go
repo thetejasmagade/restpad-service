@@ -31,7 +31,7 @@ func PutRequestHandler() gin.HandlerFunc {
 		}
 
 		// Generate the update query using a helper function.
-		updateQuery := utils.BuildUpdateQuery(data, condID)
+		updateQuery, updateArgs := utils.BuildUpdateQuery(data, condID)
 
 		// Open a connection to the database.
 		db, err := configs.OpenConnection()
@@ -42,11 +42,9 @@ func PutRequestHandler() gin.HandlerFunc {
 			})
 			return
 		}
-		// Ensure the connection is closed once the handler finishes.
-		defer configs.CloseConnection()
 
 		// Execute the update query.
-		res, err := db.Exec(updateQuery)
+		res, err := db.Exec(updateQuery, updateArgs...)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"status":  "error",
@@ -67,8 +65,8 @@ func PutRequestHandler() gin.HandlerFunc {
 
 		// If no record was updated, then insert a new record.
 		if rowsAffected == 0 {
-			insertQuery := utils.BuildInsertQuery(data, "demo")
-			resInsert, err := db.Exec(insertQuery)
+			insertQuery, insertArgs := utils.BuildInsertQuery(data, "demo")
+			resInsert, err := db.Exec(insertQuery, insertArgs...)
 			if err != nil {
 				c.JSON(http.StatusBadRequest, gin.H{
 					"status":  "error",

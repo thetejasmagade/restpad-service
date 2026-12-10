@@ -10,6 +10,12 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+// Where VerifySupabaseJWT leaves the signed-in user's details for handlers.
+const (
+	UserIDKey    = "user_id"
+	UserEmailKey = "user_email"
+)
+
 // Supabase JWT verification middleware
 func VerifySupabaseJWT() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -66,7 +72,7 @@ func VerifySupabaseJWT() gin.HandlerFunc {
 				return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
 			}
 			return []byte(supabaseSecret), nil
-		})
+		}, jwt.WithExpirationRequired())
 
 		// Check for errors
 		if err != nil || !token.Valid {
@@ -74,6 +80,19 @@ func VerifySupabaseJWT() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+
+		// Supabase's public anon key is signed with the same secret, so a valid
+		// signature alone doesn't mean someone is signed in.
+		claims, _ := token.Claims.(jwt.MapClaims)
+		userID, _ := claims["sub"].(string)
+		email, _ := claims["email"].(string)
+		if claims["role"] != "authenticated" || userID == "" || email == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid token | Unauthorized"})
+			c.Abort()
+			return
+		}
+		c.Set(UserIDKey, userID)
+		c.Set(UserEmailKey, email)
 
 		// Token is valid, proceed to the next handler
 		c.Next()

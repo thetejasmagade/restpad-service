@@ -1,7 +1,6 @@
 package controllers
 
 import (
-	"fmt"
 	"net/http"
 	"restpad/restpad-service/configs"
 	"restpad/restpad-service/utils"
@@ -13,9 +12,6 @@ func PostRequestHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var data map[string]interface{}
 
-		fmt.Println(c.Param("id"))
-		fmt.Println(c.Request.Header["Authorization"])
-
 		// Bind the JSON
 		if err := c.BindJSON(&data); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -26,7 +22,7 @@ func PostRequestHandler() gin.HandlerFunc {
 		}
 
 		// GENERATE insert query
-		query := utils.BuildInsertQuery(data, "demo")
+		query, args := utils.BuildInsertQuery(data, "demo")
 
 		// Make a connection to DB
 		db, err := configs.OpenConnection()
@@ -37,10 +33,9 @@ func PostRequestHandler() gin.HandlerFunc {
 			})
 			return
 		}
-		defer configs.CloseConnection()
 
 		// Execute the Query
-		res, err := db.Exec(query)
+		res, err := db.Exec(query, args...)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"status":  "error",

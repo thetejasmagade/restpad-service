@@ -45,6 +45,8 @@ func validSSLMode(m string) bool {
 	}
 }
 
+// OpenConnection returns the connection pool shared by every request. Handlers
+// must not close it: that would break the other requests using it.
 func OpenConnection() (*sql.DB, error) {
 	connMutex.Lock()
 	defer connMutex.Unlock()

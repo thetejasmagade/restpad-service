@@ -31,7 +31,7 @@ func PatchRequestHandler() gin.HandlerFunc {
 		}
 
 		// Generate the update query using a helper function.
-		query := utils.BuildUpdateQuery(data, condID)
+		query, args := utils.BuildUpdateQuery(data, condID)
 		// Optionally log the generated query here for debugging if needed.
 
 		// Open a connection to the database.
@@ -43,11 +43,9 @@ func PatchRequestHandler() gin.HandlerFunc {
 			})
 			return
 		}
-		// Ensure the connection is closed once the handler finishes.
-		defer configs.CloseConnection()
 
 		// Execute the query.
-		res, err := db.Exec(query)
+		res, err := db.Exec(query, args...)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"status":  "error",

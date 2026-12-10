@@ -1,7 +1,6 @@
 package controllers
 
 import (
-	"fmt"
 	"net/http"
 	"restpad/restpad-service/configs"
 	"restpad/restpad-service/utils"
@@ -13,9 +12,6 @@ func DeleteRequestHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// var data map[string]interface{}
 
-		fmt.Println(c.Param("id"))
-		fmt.Println(c.Request.Header["Authorization"])
-
 		// Bind the JSON
 		// if err := c.BindJSON(&data); err != nil {
 		// 	c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -23,7 +19,7 @@ func DeleteRequestHandler() gin.HandlerFunc {
 		// }
 
 		// GENERATE Delete query
-		query := utils.BuildDeleteQuery(c.Param("cond_id"))
+		query, args := utils.BuildDeleteQuery(c.Param("cond_id"))
 
 		// Make a connection to DB
 		db, err := configs.OpenConnection()
@@ -31,10 +27,9 @@ func DeleteRequestHandler() gin.HandlerFunc {
 			utils.HandleDBError(c, "Internal Server Error")
 			return
 		}
-		defer configs.CloseConnection()
 
 		// Execute the Query
-		res, err := db.Exec(query)
+		res, err := db.Exec(query, args...)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"status":  "error",

@@ -22,15 +22,14 @@ func GetRequestHandler() gin.HandlerFunc {
 			})
 			return
 		}
-		// Close the connection
-		defer configs.CloseConnection()
 
 		var query string
+		var args []interface{}
 		condID := c.Param("cond_id")
 		queryParams := c.Request.URL.Query()
 
 		if condID != "" {
-			query = utils.BuildGetQuery(condID)
+			query, args = utils.BuildGetQuery(condID)
 		} else if c.Query("_page") != "" && c.Query("_limit") != "" {
 			// Pagination block
 			pageParam := c.Query("_page")
@@ -59,13 +58,13 @@ func GetRequestHandler() gin.HandlerFunc {
 			query = fmt.Sprintf("SELECT * FROM demo ORDER BY id DESC LIMIT %d OFFSET %d;", limit, offset)
 		} else if len(queryParams) > 0 {
 			singleValueParams := utils.ConvertQueryParams(queryParams)
-			query = utils.BuildGetQueryForFilters(singleValueParams)
+			query, args = utils.BuildGetQueryForFilters(singleValueParams)
 		} else {
 			query = "SELECT * FROM demo ORDER BY id DESC;"
 		}
 
 		// Execute the Query
-		rows, err := db.Query(query)
+		rows, err := db.Query(query, args...)
 		if rows == nil {
 			c.JSON(http.StatusNotFound, gin.H{
 				"status":  "error",

@@ -1,33 +1,39 @@
 package controllers
 
 import (
-	"fmt"
 	"net/http"
 	"restpad/restpad-service/configs"
+	"restpad/restpad-service/middlewares"
 	"restpad/restpad-service/utils"
 
 	"github.com/gin-gonic/gin"
 )
 
+// The caller's id and email come from their verified token and the plan from the
+// table's default, so nobody can register as someone else or pick their own plan.
+type newUserRequest struct {
+	FullName string `json:"full_name" binding:"required"`
+}
+
 func NewUserRequestHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		var data map[string]interface{}
-
-		fmt.Println(c.Param("id"))
-		fmt.Println(c.Request.Header["Authorization"])
+		var body newUserRequest
 
 		// Bind the JSON
-		if err := c.BindJSON(&data); err != nil {
-			// c.JSON(http.StatusBadRequest, gin.H{
-			// 	"status":  http.StatusBadRequest,
-			// 	"message": err.Error(),
-			// })
-			utils.HandleDBError(c, "Error in your provided data something is wrong value is provided.")
+		if err := c.ShouldBindJSON(&body); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"status":  http.StatusBadRequest,
+				"message": "full_name is required",
+			})
 			return
 		}
 
 		// GENERATE insert query
-		query := utils.BuildInsertQuery(data, "users")
+		query, args := utils.BuildInsertQuery(map[string]interface{}{
+			"user_id":   c.GetString(middlewares.UserIDKey),
+			"email":     c.GetString(middlewares.UserEmailKey),
+			"full_name": body.FullName,
+		}, "users")
 
 		// Make a connection to DB
 		db, err := configs.OpenConnection()
@@ -35,10 +41,9 @@ func NewUserRequestHandler() gin.HandlerFunc {
 			utils.HandleDBError(c, "Internal Server Error")
 			return
 		}
-		defer configs.CloseConnection()
 
 		// Execute the Query
-		res, err := db.Exec(query)
+		res, err := db.Exec(query, args...)
 		if err != nil {
 			utils.HandleDBError(c, "Internal server error")
 			return
@@ -47,7 +52,7 @@ func NewUserRequestHandler() gin.HandlerFunc {
 		// get RowsAffected
 		rowsAffectedCnt, err := res.RowsAffected()
 		if err != nil {
-			// handleDBError(c, "Couldn't create the new record")
+			utils.HandleDBError(c, "Internal server error")
 			return
 		}
 
