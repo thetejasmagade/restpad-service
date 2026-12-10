@@ -12,7 +12,7 @@ import (
 // The caller's id and email come from their verified token and the plan from the
 // table's default, so nobody can register as someone else or pick their own plan.
 type newUserRequest struct {
-	FullName string `json:"full_name" binding:"required"`
+	FullName string `json:"full_name"`
 }
 
 func NewUserRequestHandler() gin.HandlerFunc {
@@ -20,39 +20,34 @@ func NewUserRequestHandler() gin.HandlerFunc {
 		var body newUserRequest
 
 		// Bind the JSON
-		if err := c.ShouldBindJSON(&body); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"status":  http.StatusBadRequest,
-				"message": "full_name is required",
-			})
+		if err := utils.ReadJSON(c, &body); err != nil {
+			utils.Fail(c, err)
 			return
 		}
-
-		// GENERATE insert query
-		query, args := utils.BuildInsertQuery(map[string]interface{}{
-			"user_id":   c.GetString(middlewares.UserIDKey),
-			"email":     c.GetString(middlewares.UserEmailKey),
-			"full_name": body.FullName,
-		}, "users")
+		if body.FullName == "" {
+			utils.Fail(c, utils.BadRequest("full_name is required"))
+			return
+		}
 
 		// Make a connection to DB
 		db, err := configs.OpenConnection()
 		if err != nil {
-			utils.HandleDBError(c, "Internal Server Error")
+			utils.Fail(c, err)
 			return
 		}
 
 		// Execute the Query
-		res, err := db.Exec(query, args...)
+		res, err := db.Exec("INSERT INTO users (user_id, email, full_name) VALUES ($1, $2, $3)",
+			c.GetString(middlewares.UserIDKey), c.GetString(middlewares.UserEmailKey), body.FullName)
 		if err != nil {
-			utils.HandleDBError(c, "Internal server error")
+			utils.Fail(c, err)
 			return
 		}
 
 		// get RowsAffected
 		rowsAffectedCnt, err := res.RowsAffected()
 		if err != nil {
-			utils.HandleDBError(c, "Internal server error")
+			utils.Fail(c, err)
 			return
 		}
 

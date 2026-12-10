@@ -81,6 +81,9 @@ func OpenConnection() (*sql.DB, error) {
 		return nil, err
 	}
 
+	// Postgres refuses connections over its own limit, so wait for a free one.
+	db.SetMaxOpenConns(20)
+
 	if err = db.Ping(); err != nil {
 		// close the DB handle if ping fails to avoid leaking
 		_ = db.Close()

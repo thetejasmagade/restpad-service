@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"os"
+	"restpad/restpad-service/middlewares"
 	"restpad/restpad-service/routes"
 	"time"
 
@@ -25,11 +26,12 @@ func main() {
 	router.Use(cors.New(cors.Config{
 		AllowOrigins:     []string{"*"}, // Your frontend origin
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "X-Api-Key"},
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}))
+	router.Use(middlewares.LimitBody())
 
 	// Registering routes for users
 	routes.UserRouter(router)
