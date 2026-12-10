@@ -45,6 +45,8 @@ func validSSLMode(m string) bool {
 	}
 }
 
+// OpenConnection returns the connection pool shared by every request. Handlers
+// must not close it: that would break the other requests using it.
 func OpenConnection() (*sql.DB, error) {
 	connMutex.Lock()
 	defer connMutex.Unlock()
@@ -79,6 +81,9 @@ func OpenConnection() (*sql.DB, error) {
 		return nil, err
 	}
 
+	// Postgres refuses connections over its own limit, so wait for a free one.
+	db.SetMaxOpenConns(10)
+
 	if err = db.Ping(); err != nil {
 		// close the DB handle if ping fails to avoid leaking
 		_ = db.Close()
@@ -88,23 +93,4 @@ func OpenConnection() (*sql.DB, error) {
 
 	DB = db
 	return DB, nil
-}
-
-// CloseConnection closes the database connection.
-func CloseConnection() error {
-	connMutex.Lock()
-	defer connMutex.Unlock()
-
-	if DB == nil {
-		return nil
-	}
-
-	err := DB.Close()
-	if err != nil {
-		log.Println("Error closing database connection:", err)
-		return err
-	}
-
-	DB = nil
-	return nil
 }

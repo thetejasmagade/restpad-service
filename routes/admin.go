@@ -31,5 +31,12 @@ func AdminRouter(router *gin.Engine) {
 		})
 
 		admin.POST("user/add-user", controllers.NewUserRequestHandler())
+
+		admin.POST("mock-apis", controllers.CreateMockAPIHandler())
+		admin.GET("mock-apis", controllers.ListMockAPIsHandler())
+		admin.GET("mock-apis/:id", controllers.GetMockAPIHandler())
+		admin.PATCH("mock-apis/:id", controllers.UpdateMockAPIHandler())
+		admin.POST("mock-apis/:id/regenerate-key", controllers.RegenerateAPIKeyHandler())
+		admin.DELETE("mock-apis/:id", controllers.DeleteMockAPIHandler())
 	}
 }

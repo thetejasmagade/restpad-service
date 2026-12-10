@@ -2,8 +2,11 @@ package main
 
 import (
 	"log"
+	"net/http"
 	"os"
+	"restpad/restpad-service/middlewares"
 	"restpad/restpad-service/routes"
+	"restpad/restpad-service/utils"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -25,17 +28,25 @@ func main() {
 	router.Use(cors.New(cors.Config{
 		AllowOrigins:     []string{"*"}, // Your frontend origin
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "X-Api-Key"},
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}))
+	router.Use(middlewares.LimitBody())
 
 	// Registering routes for users
 	routes.UserRouter(router)
 
 	// Registering routes for admin
 	routes.AdminRouter(router)
+
+	router.NoRoute(func(c *gin.Context) {
+		utils.Fail(c, &utils.RequestError{
+			Status:  http.StatusNotFound,
+			Message: "There is nothing at this address for this method.",
+		})
+	})
 
 	// err := configs.OpenDatabase()
 	// if err != nil {
