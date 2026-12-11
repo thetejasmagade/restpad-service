@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"regexp"
 
 	"restpad/restpad-service/configs"
@@ -44,10 +45,32 @@ func randomHex(bytes int) (string, error) {
 	return hex.EncodeToString(random), err
 }
 
-func newID() (string, error)     { return randomHex(16) }
 func newAPIKey() (string, error) { return randomHex(32) }
 
-var idPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+// A Mock API's id is the first part of its public URL, so it is kept short.
+// It doesn't need to be secret: every call must also send the API Key.
+const (
+	idAlphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
+	idLength   = 5
+	// Two Mock APIs can draw the same id. Draw again this many times.
+	idAttempts = 5
+)
+
+func newID() (string, error) {
+	id := make([]byte, idLength)
+	max := big.NewInt(int64(len(idAlphabet)))
+	for i := range id {
+		n, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			return "", err
+		}
+		id[i] = idAlphabet[n.Int64()]
+	}
+	return string(id), nil
+}
+
+// Mock APIs made before ids were shortened keep their 32-character hex id.
+var idPattern = regexp.MustCompile(`^(?:[0-9a-z]{5}|[0-9a-f]{32})$`)
 
 // Create saves a Mock API and its first records together, or neither.
 func Create(ownerID, name string, domains []string, columns []Column, records []Fields) (*MockAPI, error) {
@@ -72,9 +95,6 @@ func Create(ownerID, name string, domains []string, columns []Column, records []
 		}
 	}
 
-	if api.ID, err = newID(); err != nil {
-		return nil, err
-	}
 	if api.APIKey, err = newAPIKey(); err != nil {
 		return nil, err
 	}
@@ -110,14 +130,29 @@ func Create(ownerID, name string, domains []string, columns []Column, records []
 		return nil, errTooMany
 	}
 
-	err = tx.QueryRow(`
-		INSERT INTO mock_apis (id, owner_id, name, columns, allowed_domains, api_key, last_record_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING created_at`,
-		api.ID, ownerID, api.Name, columnsJSON, pq.Array(api.AllowedDomains), api.APIKey, len(rows),
-	).Scan(&api.CreatedAt)
-	if err != nil {
-		return nil, err
+	// ON CONFLICT leaves the transaction usable when the id is taken, so
+	// another id can be tried in it.
+	for attempt := 0; ; attempt++ {
+		if attempt == idAttempts {
+			return nil, errors.New("no free Mock API id after several attempts")
+		}
+		if api.ID, err = newID(); err != nil {
+			return nil, err
+		}
+		err = tx.QueryRow(`
+			INSERT INTO mock_apis (id, owner_id, name, columns, allowed_domains, api_key, last_record_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			ON CONFLICT (id) DO NOTHING
+			RETURNING created_at`,
+			api.ID, ownerID, api.Name, columnsJSON, pq.Array(api.AllowedDomains), api.APIKey, len(rows),
+		).Scan(&api.CreatedAt)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		break
 	}
 	api.CreatedAt = api.CreatedAt.UTC()
 	_, err = tx.Exec(`
