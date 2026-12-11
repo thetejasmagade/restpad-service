@@ -1,6 +1,6 @@
 -- One row per Mock API that a user generated.
 CREATE TABLE public.mock_apis (
-    id              text        PRIMARY KEY, -- random, because it is part of the public URL
+    id              text        PRIMARY KEY, -- 5 random lowercase letters or digits, the start of the public URL
     owner_id        uuid        NOT NULL, -- Supabase auth user id
     name            text        NOT NULL,
     columns         jsonb       NOT NULL, -- in order: [{ "title", "key", "type" }]
