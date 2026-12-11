@@ -6,7 +6,8 @@ CREATE TABLE public.users (
     user_id     uuid        NOT NULL UNIQUE, -- Supabase auth user id
     email       text        NOT NULL,
     full_name   text        NOT NULL,
-    plan        text        NOT NULL DEFAULT 'FREE',
+    plan        text        NOT NULL DEFAULT 'FREE' -- changed by hand: see docs/plans.md
+                CHECK (plan IN ('FREE', 'STARTER', 'PREMIUM')),
     first_login boolean     NOT NULL DEFAULT true,
     created_at  timestamptz NOT NULL DEFAULT now()
 );

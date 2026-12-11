@@ -31,6 +31,7 @@ func AdminRouter(router *gin.Engine) {
 		})
 
 		admin.POST("user/add-user", controllers.NewUserRequestHandler())
+		admin.GET("user/plan", controllers.PlanHandler())
 
 		admin.POST("mock-apis", controllers.CreateMockAPIHandler())
 		admin.GET("mock-apis", controllers.ListMockAPIsHandler())
