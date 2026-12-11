@@ -10,13 +10,15 @@ import (
 	"regexp"
 
 	"restpad/restpad-service/configs"
+	"restpad/restpad-service/plans"
 
 	"github.com/lib/pq"
 )
 
 const selectMockAPI = `
 	SELECT id, name, api_key, allowed_domains, columns, created_at,
-		(SELECT count(*) FROM mock_api_records WHERE mock_api_id = mock_apis.id)
+		(SELECT count(*) FROM mock_api_records WHERE mock_api_id = mock_apis.id),
+		(SELECT plan FROM users WHERE user_id = mock_apis.owner_id)
 	FROM mock_apis`
 
 // scanner is a *sql.Row or *sql.Rows.
@@ -27,8 +29,10 @@ type scanner interface {
 func scanMockAPI(row scanner) (*MockAPI, error) {
 	var api MockAPI
 	var columns []byte
+	// Null when the owner isn't registered yet, which means Free.
+	var plan sql.NullString
 	err := row.Scan(&api.ID, &api.Name, &api.APIKey, pq.Array(&api.AllowedDomains),
-		&columns, &api.CreatedAt, &api.RecordCount)
+		&columns, &api.CreatedAt, &api.RecordCount, &plan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errNotFound
 	}
@@ -36,6 +40,7 @@ func scanMockAPI(row scanner) (*MockAPI, error) {
 		return nil, err
 	}
 	api.CreatedAt = api.CreatedAt.UTC()
+	api.plan = plans.ByID(plan.String)
 	return &api, json.Unmarshal(columns, &api.Columns)
 }
 
@@ -74,19 +79,26 @@ var idPattern = regexp.MustCompile(`^(?:[0-9a-z]{5}|[0-9a-f]{32})$`)
 
 // Create saves a Mock API and its first records together, or neither.
 func Create(ownerID, name string, domains []string, columns []Column, records []Fields) (*MockAPI, error) {
-	var err error
-	api := MockAPI{RecordCount: len(records)}
+	db, err := configs.OpenConnection()
+	if err != nil {
+		return nil, err
+	}
+	plan, err := plans.Of(db, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	api := MockAPI{RecordCount: len(records), plan: plan}
 	if api.Name, err = cleanName(name); err != nil {
 		return nil, err
 	}
 	if api.AllowedDomains, err = cleanDomains(domains); err != nil {
 		return nil, err
 	}
-	if api.Columns, err = cleanColumns(columns); err != nil {
+	if api.Columns, err = cleanColumns(columns, plan); err != nil {
 		return nil, err
 	}
-	if len(records) > maxRecords {
-		return nil, errTooManyRecords
+	if len(records) > plan.Limits.Records {
+		return nil, errTooManyRecords(plan)
 	}
 	rows := make([]values, len(records))
 	for i, record := range records {
@@ -107,10 +119,6 @@ func Create(ownerID, name string, domains []string, columns []Column, records []
 		return nil, err
 	}
 
-	db, err := configs.OpenConnection()
-	if err != nil {
-		return nil, err
-	}
 	tx, err := db.Begin()
 	if err != nil {
 		return nil, err
@@ -126,8 +134,8 @@ func Create(ownerID, name string, domains []string, columns []Column, records []
 	if err = tx.QueryRow("SELECT count(*) FROM mock_apis WHERE owner_id = $1", ownerID).Scan(&count); err != nil {
 		return nil, err
 	}
-	if count >= maxPerOwner {
-		return nil, errTooMany
+	if count >= plan.Limits.MockAPIs {
+		return nil, errTooMany(plan)
 	}
 
 	// ON CONFLICT leaves the transaction usable when the id is taken, so

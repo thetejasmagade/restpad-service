@@ -10,21 +10,23 @@ import (
 	"strings"
 	"time"
 
+	"restpad/restpad-service/plans"
 	"restpad/restpad-service/utils"
 )
 
-// The same for every owner.
-const (
-	maxPerOwner = 5
-	maxColumns  = 20
-	maxRecords  = 1000
-)
+var errNotFound = &utils.RequestError{Status: http.StatusNotFound, Message: "Mock API not found."}
 
-var (
-	errNotFound       = &utils.RequestError{Status: http.StatusNotFound, Message: "Mock API not found."}
-	errTooMany        = &utils.RequestError{Status: http.StatusConflict, Message: fmt.Sprintf("You already have %d Mock APIs, which is the limit. Delete one to make room.", maxPerOwner)}
-	errTooManyRecords = &utils.RequestError{Status: http.StatusConflict, Message: fmt.Sprintf("A Mock API can hold at most %s records.", withCommas(maxRecords))}
-)
+func errTooMany(plan plans.Plan) error {
+	return &utils.RequestError{Status: http.StatusConflict, Message: fmt.Sprintf(
+		"You already have %d Mock APIs, the most the %s plan allows. Delete one to make room.",
+		plan.Limits.MockAPIs, plan.Name)}
+}
+
+func errTooManyRecords(plan plans.Plan) error {
+	return &utils.RequestError{Status: http.StatusConflict, Message: fmt.Sprintf(
+		"A Mock API on the %s plan can hold at most %s records.",
+		plan.Name, withCommas(plan.Limits.Records))}
+}
 
 // withCommas writes 1000 as "1,000".
 func withCommas(number int) string {
@@ -49,6 +51,8 @@ type MockAPI struct {
 	Columns        []Column  `json:"columns"`
 	RecordCount    int       `json:"record_count"`
 	CreatedAt      time.Time `json:"created_at"`
+	// The owner's, which sets how many records it can hold.
+	plan plans.Plan
 }
 
 var (
@@ -76,12 +80,13 @@ func cleanName(name string) (string, error) {
 }
 
 // cleanColumns returns the columns as they should be saved, with their keys.
-func cleanColumns(columns []Column) ([]Column, error) {
+func cleanColumns(columns []Column, plan plans.Plan) ([]Column, error) {
 	if len(columns) == 0 {
 		return nil, utils.BadRequest("Add at least one column.")
 	}
-	if len(columns) > maxColumns {
-		return nil, utils.BadRequest("A Mock API can have at most %d columns.", maxColumns)
+	if len(columns) > plan.Limits.Columns {
+		return nil, utils.BadRequest("A Mock API on the %s plan can have at most %d columns.",
+			plan.Name, plan.Limits.Columns)
 	}
 
 	cleaned := make([]Column, len(columns))

@@ -173,8 +173,9 @@ func readFilters(columns []Column, query url.Values) (values, error) {
 	return readFields(columns, fields)
 }
 
-// readPaging returns the LIMIT and OFFSET that _page and _limit ask for.
-func readPaging(query url.Values) (limit, offset int, err error) {
+// readPaging returns the LIMIT and OFFSET that _page and _limit ask for, where
+// no more than maxRecords records can exist.
+func readPaging(query url.Values, maxRecords int) (limit, offset int, err error) {
 	if !query.Has("_page") && !query.Has("_limit") {
 		return maxRecords, 0, nil
 	}
@@ -198,7 +199,12 @@ func readPaging(query url.Values) (limit, offset int, err error) {
 
 // ListRecords returns the records that match the query parameters, oldest first.
 func (api *MockAPI) ListRecords(query url.Values) ([]*Record, error) {
-	limit, offset, err := readPaging(query)
+	// After a move to a smaller plan, a Mock API can hold more than it allows.
+	most := api.plan.Limits.Records
+	if api.RecordCount > most {
+		most = api.RecordCount
+	}
+	limit, offset, err := readPaging(query, most)
 	if err != nil {
 		return nil, err
 	}
@@ -279,8 +285,8 @@ func (api *MockAPI) CreateRecord(fields Fields) (*Record, error) {
 	if err != nil {
 		return nil, err
 	}
-	if count >= maxRecords {
-		return nil, errTooManyRecords
+	if count >= api.plan.Limits.Records {
+		return nil, errTooManyRecords(api.plan)
 	}
 	_, err = tx.Exec("INSERT INTO mock_api_records (mock_api_id, id, data) VALUES ($1, $2, $3)",
 		api.ID, record.id, dataJSON)
