@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  # Every branch in this repo, so work is checked before a PR is opened.
+  push:
+  # Branches in this repo are already covered by push, so only forks here.
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch makes older runs pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Format, vet, build and test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt -w on these files:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test ./...
+
+  e2e:
+    name: Browser tests (restpad-client)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The client's tests build this service from ../restpad-service.
+      - uses: actions/checkout@v4
+        with:
+          path: restpad-service
+
+      # The client's branch of the same name, so changes made in both repos
+      # are tested together. Otherwise its master.
+      - name: Choose the client branch
+        id: client
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          if git ls-remote --exit-code --heads \
+              https://github.com/thetejasmagade/restpad-client.git "$BRANCH" >/dev/null; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=master" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        with:
+          repository: thetejasmagade/restpad-client
+          ref: ${{ steps.client.outputs.ref }}
+          path: restpad-client
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: restpad-service/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: restpad-client/package-lock.json
+
+      - run: npm ci
+        working-directory: restpad-client
+      - run: npx playwright install --with-deps chromium
+        working-directory: restpad-client
+      # Postgres runs in Docker, which the runner already has.
+      - run: npm run test:e2e
+        working-directory: restpad-client
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            restpad-client/playwright-report/
+            restpad-client/test-results/
+          retention-days: 14
