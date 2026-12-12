@@ -34,9 +34,5 @@ they can't create Mock APIs or add records until they are under them again.
 ## Setting up an existing database
 
 `db/create_users_table.sql` only allows the three plan ids. A database created
-before that needs this once:
-
-```sql
-ALTER TABLE public.users
-    ADD CONSTRAINT users_plan_check CHECK (plan IN ('FREE', 'STARTER', 'PREMIUM'));
-```
+before that gets the same rule from `db/migrations/001_users_plan_check.sql`.
+See `db/migrations/README.md` for how to run the migrations.

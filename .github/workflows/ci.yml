@@ -38,6 +38,43 @@ jobs:
       - run: go build ./...
       - run: go test ./...
 
+  migrations:
+    name: Database migrations
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the tables
+        run: for f in db/create_*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+      # Twice, because each must be safe to run again.
+      - name: Run every migration twice
+        run: |
+          for round in 1 2; do
+            for f in db/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+          done
+      - name: Check each one recorded itself
+        run: |
+          expected=$(ls db/migrations/*.sql | xargs -n1 basename | sed 's/\.sql$//' | sort)
+          recorded=$(psql -At -c "SELECT version FROM schema_migrations ORDER BY version")
+          if [ "$expected" != "$recorded" ]; then
+            echo "Files:"; echo "$expected"; echo "Recorded:"; echo "$recorded"
+            exit 1
+          fi
+
   e2e:
     name: Browser tests (restpad-client)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
