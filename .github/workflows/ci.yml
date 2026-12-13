@@ -58,6 +58,37 @@ jobs:
       PGDATABASE: postgres
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The whole history, to compare with where this branch started.
+          fetch-depth: 0
+      # Every schema change needs a migration for databases that already exist.
+      - name: Check schema changes come with a migration
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            base=$PR_BASE
+          elif [ "$REF" = refs/heads/master ]; then
+            base=$BEFORE
+          else
+            base=$(git merge-base origin/master HEAD)
+          fi
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "Nothing to compare with."
+            exit 0
+          fi
+          changed=$(git diff --name-only "$base" HEAD -- 'db/create_*.sql')
+          added=$(git diff --name-only --diff-filter=A "$base" HEAD -- 'db/migrations/*.sql')
+          if [ -n "$changed" ] && [ -z "$added" ]; then
+            echo "::error::These changed without a new file in db/migrations:"
+            echo "$changed"
+            echo "Add one for existing databases. See db/migrations/README.md."
+            exit 1
+          fi
+          echo "Schema changes: ${changed:-none}. New migrations: ${added:-none}."
       - name: Create the tables
         run: for f in db/create_*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
       # Twice, because each must be safe to run again.
