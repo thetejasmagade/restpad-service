@@ -38,6 +38,74 @@ jobs:
       - run: go build ./...
       - run: go test ./...
 
+  migrations:
+    name: Database migrations
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The whole history, to compare with where this branch started.
+          fetch-depth: 0
+      # Every schema change needs a migration for databases that already exist.
+      - name: Check schema changes come with a migration
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            base=$PR_BASE
+          elif [ "$REF" = refs/heads/master ]; then
+            base=$BEFORE
+          else
+            base=$(git merge-base origin/master HEAD)
+          fi
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "Nothing to compare with."
+            exit 0
+          fi
+          changed=$(git diff --name-only "$base" HEAD -- 'db/create_*.sql')
+          added=$(git diff --name-only --diff-filter=A "$base" HEAD -- 'db/migrations/*.sql')
+          if [ -n "$changed" ] && [ -z "$added" ]; then
+            echo "::error::These changed without a new file in db/migrations:"
+            echo "$changed"
+            echo "Add one for existing databases. See db/migrations/README.md."
+            exit 1
+          fi
+          echo "Schema changes: ${changed:-none}. New migrations: ${added:-none}."
+      - name: Create the tables
+        run: for f in db/create_*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+      # Twice, because each must be safe to run again.
+      - name: Run every migration twice
+        run: |
+          for round in 1 2; do
+            for f in db/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+          done
+      - name: Check each one recorded itself
+        run: |
+          expected=$(ls db/migrations/*.sql | xargs -n1 basename | sed 's/\.sql$//' | sort)
+          recorded=$(psql -At -c "SELECT version FROM schema_migrations ORDER BY version")
+          if [ "$expected" != "$recorded" ]; then
+            echo "Files:"; echo "$expected"; echo "Recorded:"; echo "$recorded"
+            exit 1
+          fi
+
   e2e:
     name: Browser tests (restpad-client)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
