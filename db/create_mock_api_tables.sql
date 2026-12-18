@@ -20,3 +20,13 @@ CREATE TABLE public.mock_api_records (
     data        jsonb  NOT NULL,
     PRIMARY KEY (mock_api_id, id)
 );
+
+-- How often each Mock API was called, per day in UTC. Only calls with the right
+-- API Key from an Allowed Domain count, so nobody else can inflate the numbers.
+CREATE TABLE public.mock_api_daily_calls (
+    mock_api_id text   NOT NULL REFERENCES public.mock_apis (id) ON DELETE CASCADE,
+    day         date   NOT NULL,
+    calls       bigint NOT NULL DEFAULT 0,
+    errors      bigint NOT NULL DEFAULT 0, -- the calls answered with a 4xx or 5xx status
+    PRIMARY KEY (mock_api_id, day)
+);

@@ -10,7 +10,7 @@ import (
 // UserRouter registers the public addresses of every Mock API.
 func UserRouter(router *gin.Engine) {
 	user := router.Group("/:id")
-	user.Use(middlewares.VerifyCaller())
+	user.Use(middlewares.VerifyCaller(), middlewares.CountCalls())
 	for _, slash := range []string{"", "/"} {
 		user.GET("/data"+slash, controllers.ListRecordsHandler())
 		user.POST("/data"+slash, controllers.CreateRecordHandler())
