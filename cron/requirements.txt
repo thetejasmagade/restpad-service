@@ -1,0 +1,8 @@
+# What the service needs to run. Render installs these.
+fastapi==0.168.5
+uvicorn==0.58.0
+psycopg[binary]==3.3.11
+psycopg-pool==3.3.4
+PyJWT==2.15.1
+croniter==8.0.1
+tzdata==2026.6

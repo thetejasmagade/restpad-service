@@ -1,0 +1,3 @@
+# Cron Jobs run as a separate Python service with its own schema
+
+Cron Jobs live in `cron/`, a FastAPI service deployed apart from this Go service, so the two can be changed, deployed and scaled on their own, and a slow or failing outbound call never shares a process with Mock API requests. Both use the one Postgres server, because Render's free tier allows one database per account, but the cron service owns the `cron` schema with its own migrations and `cron.schema_migrations`, and only reads `public.users` for the plan. Neither service writes the other's tables. The cost is two services that each check Supabase tokens and know the plan names, and a free-tier instance that has to be kept awake to run jobs on time, which uses most of the workspace's free hours.

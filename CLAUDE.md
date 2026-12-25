@@ -9,6 +9,8 @@ Every change to the database schema ships with a migration. No exceptions.
 
 CI fails a branch that changes `db/create_*.sql` without adding a migration.
 
+The Cron Jobs service in `cron/` (Python, FastAPI) has its own schema, `cron`, with the same rules for its own files: `cron/db/create_cron_tables.sql`, `cron/db/migrations/` and `cron.schema_migrations`. It must never write to this service's tables, and this service must never touch `cron.*`. See `docs/adr/0003-cron-jobs-as-a-separate-python-service.md`.
+
 ## Agent skills
 
 ### Issue tracker
