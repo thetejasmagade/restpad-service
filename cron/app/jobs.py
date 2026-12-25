@@ -7,7 +7,7 @@ from typing import Any
 from psycopg import Connection, errors
 from psycopg.types.json import Jsonb
 
-from . import plans, requests, schedule
+from . import plans, requests, runs, schedule
 from .models import JobCreate, JobUpdate
 from .responses import RequestError, bad_request, not_found
 
@@ -45,11 +45,17 @@ def _clean(name: str, url: str, method: str, headers: dict[str, str], body: str 
     )
 
 
+def with_last_run(conn: Connection, jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Adds each job's newest run, or None before its first."""
+    last = runs.last_of(conn, [job["id"] for job in jobs])
+    return [{**job, "last_run": last.get(job["id"])} for job in jobs]
+
+
 def list_jobs(conn: Connection, user_id: str) -> list[dict[str, Any]]:
     rows = conn.execute(
         f"SELECT {_COLUMNS} FROM cron.jobs WHERE user_id = %s ORDER BY created_at, id", (user_id,)
     ).fetchall()
-    return [_public(row) for row in rows]
+    return with_last_run(conn, [_public(row) for row in rows])
 
 
 def get_job(conn: Connection, user_id: str, job_id: str, *, lock: bool = False) -> dict[str, Any]:
@@ -97,7 +103,7 @@ def create_job(conn: Connection, user_id: str, job: JobCreate) -> dict[str, Any]
                         next_run_at,
                     ),
                 ).fetchone()
-            return _public(row)
+            return {**_public(row), "last_run": None}
         except errors.UniqueViolation:
             continue  # the id was taken: try another
     raise RuntimeError("Couldn't find a free Cron Job id.")
@@ -139,7 +145,7 @@ def update_job(conn: Connection, user_id: str, job_id: str, patch: JobUpdate) ->
             RETURNING {_COLUMNS}""",
         (name, url, method, Jsonb(headers), body, expression, tz, merged["enabled"], next_run_at, job_id, user_id),
     ).fetchone()
-    return _public(row)
+    return with_last_run(conn, [_public(row)])[0]
 
 
 def delete_job(conn: Connection, user_id: str, job_id: str) -> None:
@@ -148,5 +154,5 @@ def delete_job(conn: Connection, user_id: str, job_id: str) -> None:
         raise not_found()
 
 
-def public(row: dict[str, Any]) -> dict[str, Any]:
-    return _public(row)
+def public(conn: Connection, row: dict[str, Any]) -> dict[str, Any]:
+    return with_last_run(conn, [_public(row)])[0]

@@ -23,3 +23,21 @@ CREATE TABLE cron.jobs (
 CREATE INDEX jobs_user_id ON cron.jobs (user_id);
 -- The scheduler looks for the enabled jobs that are due.
 CREATE INDEX jobs_due ON cron.jobs (next_run_at) WHERE enabled;
+
+-- One row per call a Cron Job made, on its schedule or from "Run now". The
+-- service keeps the newest 100 per job and deletes older ones.
+CREATE TABLE cron.runs (
+    id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    job_id        text        NOT NULL REFERENCES cron.jobs (id) ON DELETE CASCADE,
+    trigger       text        NOT NULL CHECK (trigger IN ('schedule', 'manual')),
+    scheduled_for timestamptz NOT NULL, -- when it should have started
+    started_at    timestamptz NOT NULL DEFAULT now(),
+    finished_at   timestamptz,          -- none while the call is going on
+    status_code   integer,              -- the answer's HTTP status, if one came
+    ok            boolean,              -- a 2xx answer came back
+    duration_ms   integer,
+    error         text,                 -- why no answer came, in plain words
+    response      text                  -- the start of the answer's body
+);
+CREATE INDEX runs_job_started ON cron.runs (job_id, started_at DESC);
+CREATE INDEX runs_unfinished ON cron.runs (started_at) WHERE finished_at IS NULL;

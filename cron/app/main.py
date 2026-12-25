@@ -13,8 +13,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import config, db
 from .responses import RequestError, failure, success
 from .routes import router
+from .scheduler import Scheduler
 
 log = logging.getLogger("restpad.cron")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+# httpx logs every request with its URL, which can hold a job's secrets.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # The largest request body taken, in bytes. A job's body is at most 10,000
 # characters, so this leaves room for its headers and other fields.
@@ -27,9 +31,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if not settings.database_url:
         raise RuntimeError("Set DATABASE_URL or the DB_* variables.")
     db.open_pool(settings.database_url)
+    scheduler = Scheduler(db.pool()) if settings.run_scheduler else None
+    if scheduler:
+        scheduler.start()
     try:
         yield
     finally:
+        if scheduler:
+            scheduler.stop()
         db.close_pool()
 
 

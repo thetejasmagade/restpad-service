@@ -23,6 +23,8 @@ def _load_dotenv() -> None:
 class Settings:
     database_url: str
     supabase_jwt_secret: str
+    # Off in tests, and for a copy of the service that should only answer requests.
+    run_scheduler: bool = True
 
 
 def _database_url() -> str:
@@ -45,4 +47,5 @@ def load() -> Settings:
     return Settings(
         database_url=_database_url(),
         supabase_jwt_secret=os.environ.get("SUPABASE_JWT_SECRET", "").strip(),
+        run_scheduler=os.environ.get("CRON_SCHEDULER", "on").strip().lower() != "off",
     )

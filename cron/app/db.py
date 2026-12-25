@@ -14,7 +14,8 @@ def open_pool(conninfo: str) -> None:
     _pool = ConnectionPool(
         conninfo,
         min_size=1,
-        max_size=5,
+        # Requests and the scheduler's workers share it.
+        max_size=12,
         kwargs={"row_factory": dict_row},
         open=True,
         # Render's free Postgres drops idle connections: check before handing one out.
@@ -29,10 +30,14 @@ def close_pool() -> None:
         _pool = None
 
 
+def pool() -> ConnectionPool:
+    if _pool is None:
+        raise RuntimeError("The database pool isn't open.")
+    return _pool
+
+
 def connection() -> Iterator[Connection]:
     """A FastAPI dependency: one connection for the request, committed at the
     end, or rolled back if the request fails."""
-    if _pool is None:
-        raise RuntimeError("The database pool isn't open.")
-    with _pool.connection() as conn:
+    with pool().connection() as conn:
         yield conn

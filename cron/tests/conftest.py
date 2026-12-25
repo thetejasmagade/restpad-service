@@ -35,13 +35,13 @@ def database() -> str:
 def db(database: str):
     """A connection for setting up and checking rows; tables start empty."""
     with psycopg.connect(database, autocommit=True) as conn:
-        conn.execute("TRUNCATE cron.jobs, public.users")
+        conn.execute("TRUNCATE cron.jobs, cron.runs, public.users")
         yield conn
 
 
 @pytest.fixture
 def client(db) -> TestClient:
-    app = create_app(Settings(database_url=DATABASE_URL, supabase_jwt_secret=SECRET))
+    app = create_app(Settings(database_url=DATABASE_URL, supabase_jwt_secret=SECRET, run_scheduler=False))
     with TestClient(app) as client:
         yield client
 

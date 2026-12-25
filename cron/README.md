@@ -5,7 +5,32 @@ restpad-service (Go), written in Python with FastAPI. It shares the Postgres
 server but owns the `cron` schema, and only reads `public.users` to find each
 person's plan. See `../docs/adr/0003-cron-jobs-as-a-separate-python-service.md`.
 
-This first version stores Cron Jobs. Running them on schedule comes next.
+## How jobs run
+
+A loop in the same process wakes every 15 seconds and claims the enabled jobs
+whose `next_run_at` has passed, moving each `next_run_at` on and recording a
+run, in one transaction. `FOR UPDATE SKIP LOCKED` means two copies of the
+service never claim the same job. Up to 8 calls run at once.
+
+- **Missed runs**, such as while the free instance slept, aren't made up one by
+  one: the job runs once, the run is marked `late`, and the next run is the
+  next one from now.
+- **Success** is a 2xx answer. Anything else, no answer within 10 seconds, or a
+  redirect counts as a failed run, with the reason in `error`.
+- **History:** each run keeps its status, time taken, error and the first 2,048
+  characters of the answer. The newest 100 runs per job are kept.
+- **Restarts:** a run cut off by one is closed with an error when the service
+  starts again.
+
+### Calling only the public internet
+
+A job's URL comes from its owner, so the service must never call its own
+network. Saving a job refuses `localhost`, private and link-local addresses.
+Before each call the host is resolved again, and if any address it resolves
+to is private, the call isn't made. The connection then goes to the address
+that was checked, with the original `Host` header and TLS name, so DNS can't
+answer differently a moment later. Redirects aren't followed, and proxies from
+the environment aren't used.
 
 ## Running it locally
 
@@ -28,6 +53,7 @@ first with `db/create_cron_tables.sql`, or run `db/migrations/` in order.
 |---|---|
 | `DATABASE_URL` | A Postgres connection string. Or set the same `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` and `DB_SSLMODE` as restpad-service. |
 | `SUPABASE_JWT_SECRET` | The same secret restpad-service uses to check login tokens. |
+| `CRON_SCHEDULER` | `off` to only answer requests and not run jobs. On by default. |
 
 ## Checks
 
@@ -56,7 +82,11 @@ in restpad-service.
 | `POST /api/v1/jobs` | Creates one. |
 | `GET /api/v1/jobs/{id}` | One Cron Job. |
 | `PATCH /api/v1/jobs/{id}` | Changes the fields sent. `{"enabled": false}` pauses it. |
-| `DELETE /api/v1/jobs/{id}` | Deletes it. |
+| `DELETE /api/v1/jobs/{id}` | Deletes it, and its run history. |
+| `POST /api/v1/jobs/{id}/run` | Runs it now, paused or not, and answers with the run. Once a minute per job. |
+| `GET /api/v1/jobs/{id}/runs?limit=50` | Its runs, newest first (at most 100). |
+
+Each job in an answer also has `last_run`: its newest run, or `null`.
 
 A Cron Job:
 
@@ -105,4 +135,5 @@ GRANT USAGE ON SCHEMA public TO restpad_cron;
 GRANT SELECT (user_id, plan) ON public.users TO restpad_cron;
 ```
 
-The migrations still run as the owner.
+The migrations still run as the owner. Tables they add later get the same
+rights, because of the `ALTER DEFAULT PRIVILEGES` line.

@@ -24,6 +24,7 @@ In order, starting with the first one not in `cron.schema_migrations`. With `psq
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f cron/db/migrations/000_create_cron_schema.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f cron/db/migrations/001_create_jobs.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f cron/db/migrations/002_create_runs.sql
 ```
 
 Or paste each file into your database's SQL editor and run it. Running one
@@ -36,13 +37,14 @@ error, nothing in it was applied.
 |---|---|
 | `000_create_cron_schema.sql` | Creates the `cron` schema and `cron.schema_migrations`. |
 | `001_create_jobs.sql` | Adds `cron.jobs`, one row per Cron Job. |
+| `002_create_runs.sql` | Adds `cron.runs`, one row per call a Cron Job made, for its run history. |
 
 ## Adding one
 
 The same rules as restpad-service's `db/migrations/`:
 
 1. Make the change in `../create_cron_tables.sql` too, so fresh databases get it.
-2. Add the next number here, such as `002_what_it_does.sql`. Make it safe to run
+2. Add the next number here, such as `003_what_it_does.sql`. Make it safe to run
    twice, run it in one transaction, never silently change or delete rows, and
    end it by inserting its name into `cron.schema_migrations`.
 3. Add it to the table above.
