@@ -1,6 +1,8 @@
 """Reading and checking cron expressions."""
 
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from croniter import CroniterBadCronError, CroniterBadDateError, croniter
@@ -50,13 +52,26 @@ def zone(name: str) -> ZoneInfo:
         raise bad_request(f'"{name}" isn\'t a time zone.') from None
 
 
+def _runs(expression: str, tz: ZoneInfo, start: datetime) -> Iterator[datetime]:
+    """Every run from `start` on, in UTC.
+
+    When clocks go back, an hour happens twice. Like standard cron, a job
+    that runs every hour (* in the hour field) runs in both, and any other
+    job runs only the first time, so a daily 1:30 doesn't run twice.
+    """
+    every_hour = expression.split()[1] == "*"
+    runs = croniter(expression, start.astimezone(tz))
+    while True:
+        run = runs.get_next(datetime).astimezone(UTC)
+        if every_hour or not run.astimezone(tz).fold:
+            yield run
+
+
 def next_runs(expression: str, timezone: str, count: int, after: datetime | None = None) -> list[datetime]:
     """The next runs after `after` (now by default), in UTC."""
     tz = zone(timezone)
-    start = (after or datetime.now(UTC)).astimezone(tz)
     try:
-        runs = croniter(expression, start)
-        return [runs.get_next(datetime).astimezone(UTC) for _ in range(count)]
+        return list(islice(_runs(expression, tz, after or datetime.now(UTC)), count))
     except CroniterBadDateError:
         # Such as 0 0 30 2 *: the 30th of February never comes.
         raise bad_request(f'"{expression}" never runs.') from None
@@ -71,16 +86,16 @@ def next_run(expression: str, timezone: str) -> datetime:
 def shortest_gap(expression: str, timezone: str) -> timedelta:
     """The shortest time between two runs, over the next year or 1,000 runs."""
     tz = zone(timezone)
-    start = datetime.now(UTC).astimezone(tz)
+    start = datetime.now(UTC)
     end = start + timedelta(days=_LOOK_DAYS)
     try:
-        runs = croniter(expression, start)
-        previous = runs.get_next(datetime)
+        # In UTC, so a clock change can't hide a short gap.
+        runs = _runs(expression, tz, start)
+        previous = next(runs)
         gap = timedelta(days=_LOOK_DAYS)
         for _ in range(_LOOK_RUNS):
-            current = runs.get_next(datetime)
-            # Compare in UTC so a clock change can't hide a short gap.
-            gap = min(gap, current.astimezone(UTC) - previous.astimezone(UTC))
+            current = next(runs)
+            gap = min(gap, current - previous)
             if current > end or gap <= timedelta(minutes=1):
                 break
             previous = current
