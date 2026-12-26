@@ -185,6 +185,13 @@ jobs:
         with:
           go-version: stable
           cache-dependency-path: restpad-service/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: restpad-service/cron/.python-version
+          cache: pip
+          cache-dependency-path: restpad-service/cron/requirements.txt
+      # The tests also run the Cron Jobs service, found as python3.
+      - run: pip install -r restpad-service/cron/requirements.txt
       - uses: actions/setup-node@v4
         with:
           node-version: 22
