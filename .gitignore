@@ -20,3 +20,10 @@ Thumbs.db  # Windows
 # Go build files
 bin/
 pkg/
+
+# The Cron Jobs service (Python)
+cron/.venv/
+cron/.env
+__pycache__/
+.pytest_cache/
+.ruff_cache/

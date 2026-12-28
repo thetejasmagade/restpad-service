@@ -1,0 +1,20 @@
+[project]
+name = "restpad-cron"
+version = "0.1.0"
+description = "RestPad's Cron Jobs service: calls a URL on a schedule each person sets."
+requires-python = ">=3.13"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
+# S608: queries only join the fixed column list in jobs.py; every value is sent
+# as a parameter.
+ignore = ["S608"]
+# assert is how pytest checks things.
+per-file-ignores = { "tests/*" = ["S101", "S105", "S106"] }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

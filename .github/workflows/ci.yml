@@ -80,31 +80,76 @@ jobs:
             echo "Nothing to compare with."
             exit 0
           fi
-          changed=$(git diff --name-only "$base" HEAD -- 'db/create_*.sql')
-          added=$(git diff --name-only --diff-filter=A "$base" HEAD -- 'db/migrations/*.sql')
-          if [ -n "$changed" ] && [ -z "$added" ]; then
-            echo "::error::These changed without a new file in db/migrations:"
-            echo "$changed"
-            echo "Add one for existing databases. See db/migrations/README.md."
-            exit 1
-          fi
-          echo "Schema changes: ${changed:-none}. New migrations: ${added:-none}."
+          # db/ is this service's; cron/db/ is the Cron Jobs service's.
+          for dir in db cron/db; do
+            changed=$(git diff --name-only "$base" HEAD -- "$dir/create_*.sql")
+            added=$(git diff --name-only --diff-filter=A "$base" HEAD -- "$dir/migrations/*.sql")
+            if [ -n "$changed" ] && [ -z "$added" ]; then
+              echo "::error::These changed without a new file in $dir/migrations:"
+              echo "$changed"
+              echo "Add one for existing databases. See $dir/migrations/README.md."
+              exit 1
+            fi
+            echo "$dir: schema changes: ${changed:-none}. New migrations: ${added:-none}."
+          done
       - name: Create the tables
-        run: for f in db/create_*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+        run: for f in db/create_*.sql cron/db/create_*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
       # Twice, because each must be safe to run again.
       - name: Run every migration twice
         run: |
           for round in 1 2; do
-            for f in db/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
+            for f in db/migrations/*.sql cron/db/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
           done
       - name: Check each one recorded itself
         run: |
-          expected=$(ls db/migrations/*.sql | xargs -n1 basename | sed 's/\.sql$//' | sort)
-          recorded=$(psql -At -c "SELECT version FROM schema_migrations ORDER BY version")
-          if [ "$expected" != "$recorded" ]; then
-            echo "Files:"; echo "$expected"; echo "Recorded:"; echo "$recorded"
-            exit 1
-          fi
+          check() {
+            expected=$(ls "$1"/*.sql | xargs -n1 basename | sed 's/\.sql$//' | sort)
+            recorded=$(psql -At -c "SELECT version FROM $2 ORDER BY version")
+            if [ "$expected" != "$recorded" ]; then
+              echo "$1 files:"; echo "$expected"; echo "Recorded in $2:"; echo "$recorded"
+              exit 1
+            fi
+          }
+          check db/migrations public.schema_migrations
+          check cron/db/migrations cron.schema_migrations
+      # The cron migrations, run on a database that has none of the cron
+      # tables, must make the same tables as cron/db/create_cron_tables.sql.
+      - name: Check the cron migrations match the create script
+        run: |
+          psql -q -c "CREATE DATABASE cron_migrated"
+          for f in cron/db/migrations/*.sql; do psql -d cron_migrated -v ON_ERROR_STOP=1 -q -f "$f"; done
+          dump() { pg_dump -s -n cron "$1" | grep -v -e '^--' -e '^$' -e 'restrict ' -e schema_migrations; }
+          diff <(dump postgres) <(dump cron_migrated)
+
+  cron:
+    name: Cron Jobs service (Python)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cron
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: cron/.python-version
+          cache: pip
+          cache-dependency-path: cron/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff format --check .
+      - run: ruff check .
+      - run: python -m pytest -q
 
   e2e:
     name: Browser tests (restpad-client)
@@ -140,6 +185,13 @@ jobs:
         with:
           go-version: stable
           cache-dependency-path: restpad-service/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: restpad-service/cron/.python-version
+          cache: pip
+          cache-dependency-path: restpad-service/cron/requirements.txt
+      # The tests also run the Cron Jobs service, found as python3.
+      - run: pip install -r restpad-service/cron/requirements.txt
       - uses: actions/setup-node@v4
         with:
           node-version: 22
